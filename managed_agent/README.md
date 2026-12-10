@@ -4,13 +4,34 @@ The same hello-world agent-authz agent as the repo root, packaged as a [Managed 
 
 ```
 agent.py                  # define_deep_agent(...): model, tools, middleware, context schema
-instructions.md           # system prompt (synced to Context Hub on deploy)
+instructions.md           # system prompt + memory policy (synced to Context Hub on deploy)
 identity.py               # callers authenticate with a LangSmith API key (x-api-key)
+memory.py                 # durable memory: agent layer (shared) + user layer (signed-in people only)
+sandbox/__init__.py       # LangSmith sandbox per thread (filesystem + `execute`)
+sandbox/setup.sh          # baked into the sandbox snapshot: installs /opt/hello-agent/summarize.py
+skills/batch-greetings/   # greet a list of names, build a report in the sandbox
+skills/authz-troubleshooting/ # diagnose tool errors; records new causes in agent memory
 tools/memory.py           # hello / remember / recall: remote MCP call or in-process fallback
 middleware/tool_errors.py # MCP 401/403s come back as tool output, not a failed run
+scripts/check_byoc.sh     # read-only BYOC pre-deploy check (not used by the agent)
 ```
 
 This directory is self-contained because `mda build` only copies the project directory.
+
+## Skills, sandbox and memory
+
+| Capability | How it's used | Try it |
+|---|---|---|
+| `batch-greetings` skill + sandbox | Calls `hello` per name, writes `/workspace/greetings/results.json`, runs the snapshot-baked `summarize.py` with `execute`, returns `report.md` | "Greet Ada, Grace and Linus, and give me a report." |
+| `authz-troubleshooting` skill | Classifies `mcp_call_failed` / 401 / 403 / connection errors. Appends new recurring causes to `/memories/agent/authz-notes.md` | "My remember call failed with 403 Forbidden. Why?" |
+| Agent memory (`/memories/agent/`) | Team conventions, such as greeting style, in hot `AGENTS.md`; longer notes in cold files | "Team convention: always greet in French. Remember that." then, in a new thread, "Greet Margaret." |
+| User memory (`/memories/user/`) | Personal preferences. Mounts only for people (Studio, Slack DMs), never for API-key callers | Studio on the deployment |
+
+Agent memory is shared by **every caller** of the deployment, and every caller can change it. `instructions.md` tells the agent never to store tokens or personal data there, but that's guidance, not enforcement. To review writes first, add a `FilesystemPermission(operations=["write"], paths=["/memories/**"], mode="interrupt")` rule.
+
+Skills are opened by the model, so a weak model may ignore them. `gpt-4o-mini` did in testing; `MODEL=langsmith:openai/gpt-5.4-mini` follows them.
+
+Local `mda dev` needs a personal (user-owned) LangSmith key for its region, so that it can resolve your developer identity for memory. A service key works for `mda deploy` but not for `mda dev`. Use `mda dev --env-file .env.local` with a personal key.
 
 ## Differences from the root agent
 

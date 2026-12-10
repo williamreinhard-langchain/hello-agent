@@ -7,7 +7,7 @@ from tools.memory import DelegationContext, hello, recall, remember
 
 agent = define_deep_agent(
     name="hello-agent-mda",
-    model=os.environ.get("MODEL", "langsmith:openai/gpt-4o-mini"),
+    model=os.environ.get("MODEL", "langsmith:openai/gpt-5.4-mini"),
     tools=[hello, remember, recall],
     middleware=[surface_tool_errors],
     context_schema=DelegationContext,
